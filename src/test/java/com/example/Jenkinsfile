@@ -1,0 +1,60 @@
+pipeline {
+    agent any
+
+    environment {
+        // Your Docker Hub Username
+        DOCKER_HUB_USER = 'johnny0419'
+        IMAGE_NAME = 'prime-java-app'
+    }
+
+    stages {
+        stage('Checkout GITHUB') {
+            steps {
+                // This pulls the code from the GitHub repo you link in the Jenkins job
+                checkout scm
+            }
+        }
+
+        stage('Test using JUNIT') {
+            steps {
+                // Runs the JUnit tests in src/test/java
+                sh 'mvn test'
+            }
+        }
+
+        stage('Build using Maven') {
+            steps {
+                // Packages the application into a JAR file
+                sh 'mvn clean package -DskipTests'
+            }
+        }
+
+        stage('Create Docker image') {
+            steps {
+                // Builds the Docker image using the Dockerfile in your project root
+                sh "docker build -t ${DOCKER_HUB_USER}/${IMAGE_NAME}:latest ."
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            steps {
+                /* 
+                   IMPORTANT: You must create a credential in Jenkins 
+                   with the ID 'dockerhub-creds' containing your 
+                   username (johnny0419) and password (joshua@0419).
+                */
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', passwordVariable: 'PASS', usernameVariable: 'USER')]) {
+                    sh "echo \$PASS | docker login -u \$USER --password-stdin"
+                    sh "docker push ${DOCKER_HUB_USER}/${IMAGE_NAME}:latest"
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            // Clean up the workspace after the build finishes
+            cleanWs()
+        }
+    }
+}
